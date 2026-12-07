@@ -58,16 +58,50 @@ def ler_preco_de_fonte(caminho_str: str, indice: int, contem: str) -> float:
     return parse_preco(candidatos[indice - 1])
 
 
+def listar_historico(historico: list[dict], item_filtro: str) -> None:
+    registros = [
+        r for r in historico
+        if not item_filtro.strip() or item_filtro.lower() in str(r.get("item", "")).lower()
+    ]
+    if not registros:
+        print("Nenhum registro encontrado no historico.")
+        return
+
+    resumo: dict[str, list[dict]] = {}
+    for r in registros:
+        nome = str(r.get("item", "Sem item"))
+        resumo.setdefault(nome, []).append(r)
+
+    for nome, itens in resumo.items():
+        precos = [float(x["preco"]) for x in itens if "preco" in x]
+        ultimo = precos[-1]
+        menor = min(precos)
+        maior = max(precos)
+        print(f"- {nome}: {len(precos)} reg | Atual: {ultimo:.2f} | Min: {menor:.2f} | Max: {maior:.2f}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Monitor simples de precos em JSON")
-    parser.add_argument("--item", required=True, help="Nome do produto ou item")
+    parser.add_argument("--item", default="", help="Nome do produto ou item")
     parser.add_argument("--preco", type=float, default=None, help="Preco atual manual")
     parser.add_argument("--fonte", default="", help="Arquivo CSV ou JSON gerado pelo scraper.py")
     parser.add_argument("--indice", type=int, default=1, help="Posicao (comeca em 1) dentro da fonte")
     parser.add_argument("--contem", default="", help="Filtro de texto na chave ou valor da fonte")
     parser.add_argument("--alvo", type=float, default=None, help="Preco alvo opcional")
     parser.add_argument("--arquivo", default="historico.json", help="Arquivo JSON de historico")
+    parser.add_argument("--listar", action="store_true", help="Exibe resumo do historico salvo")
     args = parser.parse_args()
+
+    caminho = Path(args.arquivo)
+    historico = carregar_historico(caminho)
+
+    if args.listar:
+        listar_historico(historico, args.item)
+        return 0
+
+    if not args.item.strip():
+        print("Erro: informe --item.")
+        return 2
 
     try:
         if args.fonte.strip():
@@ -81,8 +115,6 @@ def main() -> int:
         print(f"Erro ao obter preco: {exc}")
         return 1
 
-    caminho = Path(args.arquivo)
-    historico = carregar_historico(caminho)
     anteriores = [r["preco"] for r in historico if r.get("item") == args.item]
 
     registro = {
